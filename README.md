@@ -16,10 +16,7 @@ Avosetta turns ASX markup into ordinary Rust values that implement `Html`.
 Static markup is joined at compile time, while dynamic expressions and control
 flow write directly into a single output buffer.
 
-Text and attribute values are escaped by default. Use `Raw` only when the input
-is already trusted HTML.
-
-## Quick start
+# Quick start
 
 ```rust
 use avosetta::{Html, asx};
@@ -32,8 +29,11 @@ let html = asx! {
     }
 };
 
+let mut output = String::new();
+html.write(&mut output);
+
 assert_eq!(
-    html.to_string(),
+    output,
     "<p class=\"greeting&amp;friends\">Hello, &lt;world&gt;</p>"
 );
 ```
@@ -53,4 +53,6 @@ Avosetta is licensed under the [MIT License](LICENSE).
 
 ## Contributing
 
-Contributions are welcome. Please follow the existing style and conventions. For substantial API changes, opening an issue first is usually the easiest way to discuss the design.
+Contributions are welcome. Please follow the existing style and conventions. For
+substantial API changes, opening an issue first is usually the easiest way to
+discuss the design.
