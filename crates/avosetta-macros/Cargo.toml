@@ -1,0 +1,20 @@
+[package]
+name = "avosetta-macros"
+description = "Rust-native HTML templates with compile-time optimization."
+version = "0.8.0"
+authors = ["Callum Hopkins"]
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/callum-hopkins-dev/avosetta"
+readme = "README.md"
+documentation = "https://docs.rs/avosetta"
+keywords = ["web", "html", "template", "encode"]
+categories = ["web-programming", "template-engine", "encoding"]
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2 = "1.0.107"
+quote = "1.0.47"
+syn = { version = "3.0.10", features = ["full"] }
