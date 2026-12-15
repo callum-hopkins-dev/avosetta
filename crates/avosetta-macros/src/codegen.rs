@@ -497,8 +497,8 @@ impl<'a> State<'a> {
             } = &self;
 
             self.push_fragment(quote! {
-                #crate_ident::__define_literal! {
-                    struct __AsxFragment(#static_text);
+                #crate_ident::define_literal! {
+                    struct __AsxFragment(#[raw] #static_text);
                 }
 
                 __AsxFragment
@@ -604,8 +604,8 @@ impl<'a> State<'a> {
         } = self;
 
         quote! {{
-            #crate_ident::__define_literal! {
-                struct __Asx(#static_text);
+            #crate_ident::define_literal! {
+                struct __Asx(#[raw] #static_text);
             }
 
             #[inline(always)]
