@@ -1,7 +1,7 @@
 [package]
 name = "avosetta"
 description = "Rust-native HTML templates with compile-time optimization."
-version = "0.8.0"
+version = "0.8.1"
 authors = ["Callum Hopkins"]
 edition = "2024"
 license = "MIT"
@@ -12,7 +12,7 @@ keywords = ["web", "html", "template", "encode"]
 categories = ["web-programming", "template-engine", "encoding"]
 
 [dependencies]
-avosetta-macros = { version = "0.8.0", path = "../avosetta-macros", optional = true }
+avosetta-macros = { version = "0.8.1", path = "../avosetta-macros", optional = true }
 itoa = "1.0.19"
 ryu = "1.0.23"
 
