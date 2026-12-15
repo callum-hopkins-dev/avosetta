@@ -1,6 +1,9 @@
 use alloc::{boxed::Box, rc::Rc, string::String, sync::Arc};
 
-use crate::{flatten::FlatHtml, text::Text};
+use crate::{
+    flatten::FlatHtml,
+    text::{Buffer, Text},
+};
 
 /// A value that can be rendered as HTML.
 ///
@@ -549,9 +552,10 @@ macro_rules! __define_join {
         where
             $($field_ty: $crate::__private::Layout),+
         {
-            const PLAN: $crate::__private::Plan<'static, $n> = $crate::__private::Plan::new([
-                $(<$field_ty as $crate::__private::Layout>::EXTENTS),*
-            ]);
+            const PLAN: $crate::__private::Plan<'static, $n> =
+                $crate::__private::Plan::new([
+                    $(<$field_ty as $crate::__private::Layout>::EXTENTS),*
+                ]);
         }
 
         impl<$($field_ty),+> $crate::__private::Join<$n> for $struct_ident<$($field_ty),+>
@@ -578,7 +582,10 @@ macro_rules! __define_join {
                             x = $crate::__private::Presence::Always;
                         }
 
-                        ($crate::__private::Presence::Maybe, $crate::__private::Presence::Never) => {
+                        (
+                            $crate::__private::Presence::Maybe,
+                            $crate::__private::Presence::Never,
+                        ) => {
                             x = $crate::__private::Presence::Maybe;
                         }
 
@@ -601,7 +608,9 @@ macro_rules! __define_join {
                 let __islands = $crate::__private::FlatJoin::<Self::Layout, $n>::ISLANDS;
 
                 $(
-                    match <<$field_ty as $crate::__private::Html>::Layout as $crate::__private::Layout>::EXTENTS {
+                    match <<$field_ty as $crate::__private::Html>::Layout as
+                        $crate::__private::Layout>::EXTENTS
+                    {
                         $crate::__private::Extents::Static(_) => {}
 
                         $crate::__private::Extents::StaticWithEffects(_) => {
@@ -624,18 +633,179 @@ macro_rules! __define_join {
     };
 }
 
-/// Defines a copyable fragment containing a static, already-escaped string.
+pub const fn escape_str_len(s: &str) -> usize {
+    let mut x = 0;
+    let mut i = 0;
+
+    while i < s.len() {
+        x += match s.as_bytes()[i] {
+            b'&' => 5,
+            b'<' => 4,
+            b'>' => 4,
+            b'"' => 6,
+            b'\'' => 5,
+
+            _ => 1,
+        };
+
+        i += 1;
+    }
+
+    x
+}
+
+pub const fn escape_str<const N: usize>(mut s: &str, buf: &mut Buffer<N>) {
+    let mut i = 0;
+
+    while i < s.len() {
+        let escape = match s.as_bytes()[i] {
+            b'&' => Some("&amp;"),
+            b'<' => Some("&lt;"),
+            b'>' => Some("&gt;"),
+            b'"' => Some("&quot;"),
+            b'\'' => Some("&#39;"),
+
+            _ => None,
+        };
+
+        match escape {
+            Some(escape) => {
+                buf.push_str(s.split_at(i).0);
+                buf.push_str(escape);
+
+                s = s.split_at(i + 1).1;
+                i = 0;
+            }
+
+            None => i += 1,
+        }
+    }
+
+    buf.push_str(s);
+}
+
+/// Creates a static fragment from a constant string expression.
+///
+/// Defines a literal type without derives in its own block and returns it as
+/// `impl Html`.
+/// The fragment's text can be collapsed with adjacent static fragments.
+/// Use `#[raw]` to mark content as raw HTML.
+///
+/// ```
+/// use avosetta::{Html, literal};
+///
+/// const MESSAGE: &str = "Hello!";
+///
+/// let mut output = String::new();
+/// literal!(MESSAGE).write(&mut output);
+/// literal!(#[raw] concat!("<strong>", "Hello!", "</strong>")).write(&mut output);
+///
+/// assert_eq!(output, "Hello!<strong>Hello!</strong>");
+/// ```
 #[macro_export]
-#[doc(hidden)]
-macro_rules! __define_literal {
+macro_rules! literal {
+    ($($tt:tt)*) => {{
+        $crate::define_literal! {
+            struct __Literal($($tt)*);
+        }
+
+        #[inline(always)]
+        const fn __coerce() -> impl $crate::Html {
+            __Literal
+        }
+
+        __coerce()
+    }};
+}
+
+/// Defines a named static fragment from a constant string expression.
+///
+/// The declaration produces a unit struct implementing [`Html`]. Use its name
+/// directly as a fragment value. Add `#[derive(...)]` attributes before the
+/// struct to implement additional traits; no traits are derived automatically.
+/// The struct accepts the usual Rust visibility modifiers, such as `pub` and
+/// `pub(crate)`.
+///
+/// The expression must evaluate to `&'static str` in a constant context. String
+/// literals, constants, and constant function calls are supported. The text is
+/// stored in the fragment's static layout and can be collapsed with adjacent
+/// static fragments without allocating an intermediate string.
+///
+/// Use `#[raw]` before the expression to mark it as raw HTML.
+///
+/// ```
+/// use avosetta::{Html, define_literal};
+///
+/// const MESSAGE: &str = "Hello & welcome!";
+///
+/// define_literal! {
+///     #[derive(Clone, Copy)]
+///     pub struct Greeting(MESSAGE);
+/// }
+///
+/// define_literal! {
+///     struct Divider(#[raw] "<hr>");
+/// }
+///
+/// let mut output = String::new();
+/// Greeting.write(&mut output);
+/// Divider.write(&mut output);
+///
+/// assert_eq!(output, "Hello &amp; welcome!<hr>");
+/// ```
+///
+/// Use [`literal!`](crate::literal) to create an unnamed fragment expression
+/// instead of declaring a reusable type.
+#[macro_export]
+macro_rules! define_literal {
     (
-        $struct_vis:vis struct $struct_ident:ident($expr:expr);
+        $(#[derive($($derive:path),* $(,)?)])*
+        $struct_vis:vis struct $struct_ident:ident(#[raw] $expr:expr);
     ) => {
-        #[derive(Clone, Copy)]
+        $(#[derive($($derive),*)])*
         $struct_vis struct $struct_ident;
 
+        impl $struct_ident {
+            #[doc(hidden)]
+            const __EXPR: &'static str = $expr;
+        }
+
         impl $crate::__private::Layout for $struct_ident {
-            const EXTENTS: $crate::__private::Extents<'static> = $crate::__private::Extents::Static($crate::__private::Text::new($expr));
+            const EXTENTS: $crate::__private::Extents<'static> =
+                $crate::__private::Extents::Static($crate::__private::Text::new(Self::__EXPR));
+        }
+
+        impl $crate::__private::Html for $struct_ident {
+            type Layout = Self;
+        }
+    };
+
+    (
+        $(#[derive($($derive:path),* $(,)?)])*
+        $struct_vis:vis struct $struct_ident:ident($expr:expr);
+    ) => {
+        $(#[derive($($derive),*)])*
+        $struct_vis struct $struct_ident;
+
+        impl $struct_ident {
+            #[doc(hidden)]
+            const __EXPR: &'static str = $expr;
+
+            #[doc(hidden)]
+            const __BUFFER: $crate::__private::Buffer<{
+                $crate::__private::escape_str_len(Self::__EXPR)
+            }> = {
+                let mut buf = $crate::__private::Buffer::new();
+                $crate::__private::escape_str(Self::__EXPR, &mut buf);
+                buf
+            };
+        }
+
+        impl $crate::__private::Layout for $struct_ident {
+            const EXTENTS: $crate::__private::Extents<'static> =
+                $crate::__private::Extents::Static($crate::__private::Text::new(
+                    Self::__BUFFER.as_str(),
+                ));
         }
 
         impl $crate::__private::Html for $struct_ident {

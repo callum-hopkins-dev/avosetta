@@ -442,8 +442,6 @@ macro_rules! asx {
 
 #[doc(hidden)]
 pub mod __private {
-    pub type Identity<T> = T;
-
     pub use ::alloc::string::String;
 
     #[cfg(feature = "macros")]
@@ -453,7 +451,7 @@ pub mod __private {
         attr::{Attr, Attrs, Class, Merge, Style},
         component::{Component, Context},
         flatten::FlatJoin,
-        html::{Extents, Html, Join, Layout, Plan, Presence, Sentinel},
+        html::{Extents, Html, Join, Layout, Plan, Presence, Sentinel, escape_str, escape_str_len},
         text::{Buffer, Text},
     };
 }

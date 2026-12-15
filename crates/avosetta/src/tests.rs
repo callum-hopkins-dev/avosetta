@@ -113,11 +113,128 @@ fn rendering_appends_to_existing_output() {
 }
 
 #[test]
+fn define_literal_escapes_html() {
+    const INPUT: &str = "prefix <&>\"' café 🦆 suffix";
+
+    const fn message() -> &'static str {
+        INPUT
+    }
+
+    crate::define_literal! { struct Empty(""); }
+    crate::define_literal! { pub(crate) struct Plain("café 🦆"); }
+    crate::define_literal! {
+        #[derive(Debug, Default, PartialEq, Eq)]
+        struct Escaped(message());
+    }
+    crate::define_literal! { struct Adjacent("&&<<>>\"\"''"); }
+    crate::define_literal! { struct Entities("&amp; &#39;"); }
+    crate::define_literal! { struct Leading("<🦆"); }
+    crate::define_literal! { struct Trailing("🦆>"); }
+
+    assert_eq!(render(Empty), "");
+    assert_eq!(render(Plain), "café 🦆");
+    assert_eq!(Escaped, Escaped::default());
+    assert_eq!(
+        render(Escaped),
+        "prefix &lt;&amp;&gt;&quot;&#39; café 🦆 suffix"
+    );
+    assert_eq!(
+        render(Adjacent),
+        "&amp;&amp;&lt;&lt;&gt;&gt;&quot;&quot;&#39;&#39;"
+    );
+    assert_eq!(render(Entities), "&amp;amp; &amp;#39;");
+    assert_eq!(render(Leading), "&lt;🦆");
+    assert_eq!(render(Trailing), "🦆&gt;");
+}
+
+#[test]
+fn literal_escapes_html() {
+    const INPUT: &str = "prefix <&>\"' café 🦆 suffix";
+
+    assert_eq!(render(crate::literal!("")), "");
+    assert_eq!(render(crate::literal!("café 🦆")), "café 🦆");
+    assert_eq!(
+        render(crate::literal!(INPUT)),
+        "prefix &lt;&amp;&gt;&quot;&#39; café 🦆 suffix"
+    );
+    assert_eq!(
+        render(crate::literal!(concat!("&&<<>>", "\"\"''"))),
+        "&amp;&amp;&lt;&lt;&gt;&gt;&quot;&quot;&#39;&#39;"
+    );
+    assert_eq!(
+        render(crate::literal!("&amp; &#39;")),
+        "&amp;amp; &amp;#39;"
+    );
+    assert_eq!(render(crate::literal!("<🦆")), "&lt;🦆");
+    assert_eq!(render(crate::literal!("🦆>")), "🦆&gt;");
+}
+
+#[test]
+fn raw_literals_preserve_html() {
+    const INPUT: &str = "<em title=\"'&\">café 🦆</em>&amp;";
+
+    crate::define_literal! { struct Empty(#[raw] ""); }
+    crate::define_literal! { struct Markup(#[raw] INPUT); }
+
+    assert_eq!(render(Empty), "");
+    assert_eq!(render(Markup), INPUT);
+    assert_eq!(
+        render(crate::literal!(
+            #[raw]
+            ""
+        )),
+        ""
+    );
+    assert_eq!(
+        render(crate::literal!(
+            #[raw]
+            INPUT
+        )),
+        INPUT
+    );
+}
+
+#[test]
+fn literals_have_static_layouts() {
+    crate::define_literal! { struct Escaped("<&🦆"); }
+    crate::define_literal! { struct Markup(#[raw] "<hr>"); }
+
+    fn check<T: Html>(fragment: T, expected: &str) {
+        match T::Layout::EXTENTS {
+            Extents::Static(text) => assert_eq!(text.to_string(), expected),
+            _ => panic!("expected a static literal"),
+        }
+
+        assert_eq!(render(fragment), expected);
+    }
+
+    check(Escaped, "&lt;&amp;🦆");
+    check(Markup, "<hr>");
+    check(crate::literal!("<&🦆"), "&lt;&amp;🦆");
+    check(
+        crate::literal!(
+            #[raw]
+            "<hr>"
+        ),
+        "<hr>",
+    );
+    check(
+        Join(Escaped, Markup, crate::literal!("&tail"), ()),
+        "&lt;&amp;🦆<hr>&amp;tail",
+    );
+}
+
+#[test]
 fn literal_and_join_helpers() {
-    crate::__define_literal! { struct Literal("<strong>🦆</strong>"); }
+    crate::define_literal! {
+        #[derive(Clone, Copy)]
+        #[derive(Debug, PartialEq, Eq)]
+        struct Literal(#[raw] "<strong>🦆</strong>");
+    }
 
     fn assert_copy<T: Clone + Copy>(_: T) {}
     assert_copy(Literal);
+    assert_eq!(Literal, Literal);
     assert_eq!(render(Literal), "<strong>🦆</strong>");
     assert_eq!(
         render(Join(Literal, "<&", (), Some(Literal))),
@@ -156,7 +273,7 @@ impl Html for Framed<'_> {
 
 #[test]
 fn dynamic_prefixes_and_suffixes_are_written_once() {
-    crate::__define_literal! { struct Separator("<hr>"); }
+    crate::define_literal! { struct Separator(#[raw] "<hr>"); }
 
     assert_eq!(render(Framed("<&")), "<b>&lt;&amp;</b>");
     assert_eq!(render(Some(Framed("<&"))), "<b>&lt;&amp;</b>");

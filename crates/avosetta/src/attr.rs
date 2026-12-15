@@ -475,26 +475,26 @@ crate::__define_join! {
     struct Join5<5> { 0: T0, 1: T1, 2: T2, 3: T3, 4: T4 }
 }
 
-crate::__define_literal! {
-    struct Space(" ");
+crate::define_literal! {
+    struct Space(#[raw] " ");
 }
 
-crate::__define_literal! {
-    struct Semi(";");
+crate::define_literal! {
+    struct Semi(#[raw] ";");
 }
 
-crate::__define_literal! {
-    struct Quote("\"");
+crate::define_literal! {
+    struct Quote(#[raw] "\"");
 }
 
-crate::__define_literal! {
-    struct EqQuote("=\"");
+crate::define_literal! {
+    struct EqQuote(#[raw] "=\"");
 }
 
-crate::__define_literal! {
-    struct ClassStart(" class=\"");
+crate::define_literal! {
+    struct ClassStart(#[raw] " class=\"");
 }
 
-crate::__define_literal! {
-    struct StyleStart(" style=\"");
+crate::define_literal! {
+    struct StyleStart(#[raw] " style=\"");
 }
